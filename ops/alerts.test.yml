@@ -1,0 +1,67 @@
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+tests:
+  - name: A missed daily check warns after grace, then pages and recovers
+    interval: 1m
+    input_series:
+      - series: rag_normattiva_last_check_timestamp_seconds
+        values: '0x2890 173460x5'
+    alert_rule_test:
+      - eval_time: 26h
+        alertname: NormattivaCheckOverdue
+        exp_alerts: []
+      - eval_time: 26h1m
+        alertname: NormattivaCheckOverdue
+        exp_alerts:
+          - exp_labels: {severity: warn}
+            exp_annotations:
+              summary: No complete live Normattiva check in 26 hours
+              runbook: docs/runbooks/operations.md#legal-corpus-freshness
+      - eval_time: 48h6m
+        alertname: NormattivaCheckMissing
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: Normattiva check absent, never completed or older than 48 hours
+              runbook: docs/runbooks/operations.md#legal-corpus-freshness
+      - eval_time: 48h12m
+        alertname: NormattivaCheckMissing
+        exp_alerts: []
+  - name: Missing metrics and a stuck publication are distinct from a failed refresh
+    interval: 1m
+    input_series:
+      - series: rag_normattiva_last_attempt_success
+        values: '1 0 1x20'
+      - series: 'rag_normattiva_current{code="cc"}'
+        values: '0x15 1x5'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: NormattivaRefreshFailed
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: Full Normattiva refresh failed; verify source currency before serving
+              runbook: docs/runbooks/operations.md#legal-corpus-freshness
+      - eval_time: 2m
+        alertname: NormattivaRefreshFailed
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: NormattivaCheckMissing
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: Normattiva check absent, never completed or older than 48 hours
+              runbook: docs/runbooks/operations.md#legal-corpus-freshness
+      - eval_time: 14m
+        alertname: NormattivaPublicationMismatch
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: NormattivaPublicationMismatch
+        exp_alerts:
+          - exp_labels: {severity: page, code: cc}
+            exp_annotations:
+              summary: Published act cc missing, withdrawn or not matching last verified revision
+              runbook: docs/runbooks/operations.md#legal-corpus-freshness
+      - eval_time: 16m
+        alertname: NormattivaPublicationMismatch
+        exp_alerts: []

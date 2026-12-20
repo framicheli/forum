@@ -1,0 +1,39 @@
+name: CI
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        python: ['3.13', '3.15']
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+      DATABASE_URL: postgres://rag:rag@127.0.0.1:5432/forum_test
+      CELERY_BROKER_URL: memory://
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: rag
+          POSTGRES_PASSWORD: rag
+          POSTGRES_DB: forum_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U rag -d forum_test"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.13.4'
+      - run: uv sync --locked
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked mypy .
+      - run: uv run --locked python manage.py makemigrations --check --dry-run
+      - run: uv run --locked pytest

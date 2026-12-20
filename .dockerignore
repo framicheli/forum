@@ -1,0 +1,17 @@
+# Allow only runtime sources and public evaluation inputs into the build context.
+**
+!pyproject.toml
+!uv.lock
+!manage.py
+!accounts/**/*.py
+!config/**/*.py
+!documents/**/*.py
+!providers/**/*.py
+!query/**/*.py
+!eval/*.py
+!eval/questions.jsonl
+!eval/constitution.jsonl
+!eval/adversarial.jsonl
+!eval/baseline.json
+!eval/judge_prompt.txt
+!ops/chaos_proxy.py

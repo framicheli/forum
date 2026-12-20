@@ -1,0 +1,23 @@
+{$DOMAIN} {
+	# Block /metrics at the edge. Behind Caddy every request reaches Django with REMOTE_ADDR set
+	# to Caddy's docker IP, which is inside ALLOWED_METRICS_CIDRS (172.16.0.0/12), so Django
+	# alone would serve /metrics to the internet. Prometheus scrapes web:8000 directly.
+	@metrics path /metrics /metrics/*
+	respond @metrics 404
+
+	# Django enforces the same limits while streaming the body, including chunked requests.
+	@uploads path /api/documents /api/documents/
+	request_body @uploads {
+		max_size 21MiB
+	}
+	@standard {
+		not path /api/documents /api/documents/
+	}
+	request_body @standard {
+		max_size 1MiB
+	}
+
+	reverse_proxy web:8000 {
+		flush_interval -1 # required for SSE streaming
+	}
+}

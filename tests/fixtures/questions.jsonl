@@ -1,0 +1,3 @@
+{"id": "uguaglianza", "collection": "uploads", "question": "Quali cittadini hanno pari dignità sociale davanti alla legge?", "answerable": true, "expected": [{"source_uri": "upload:rights.md", "heading_contains": "Uguaglianza"}], "tags": ["paraphrase"]}
+{"id": "risoluzione", "collection": "uploads", "question": "Quando si chiede la risoluzione per inadempimento?", "answerable": true, "expected": [{"source_uri": "upload:contract.md", "heading_contains": "risoluzione"}], "tags": ["explicit-ref"]}
+{"id": "off-topic", "collection": "uploads", "question": "How tall is Mount Everest in meters?", "answerable": false, "expected": [], "tags": ["unanswerable"]}
