@@ -27,7 +27,7 @@ jobs:
           --health-cmd "pg_isready -U rag -d forum_test"
           --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
         with:
           version: '0.13.4'
