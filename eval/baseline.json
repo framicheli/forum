@@ -1,0 +1,56 @@
+{
+  "provisional": true,
+  "note": "Legal subset of the previous provisional run, recomputed from its explicit-ref and paraphrase slices, not a fresh run. Local run (dev stack, bge-m3, reranker off) on the Normattiva Codici collection of 2026-12-09 (Codice del consumo in force from 2026-12-06), reproducing CI exactly; consumo-114-a now also accepts Art. 116 after the product-liability rewrite. 2026-12-10: 17 answerable items gained `supporting` articles (citation_precision only; retrieval metrics unchanged). Still pending legal review of eval/questions.jsonl, including those supporting lists.",
+  "k": 5,
+  "n": 50,
+  "questions_sha256": "2f54f7ba263db9d5465c580d5b70c58912356280fa5decec42d226454dd2504e",
+  "recall_at_k": 1.0,
+  "mrr_at_10": 0.9708333333333332,
+  "by_tag": {
+    "cc": {
+      "recall_at_k": 1.0,
+      "mrr_at_10": 0.95,
+      "n": 10
+    },
+    "paraphrase": {
+      "recall_at_k": 1.0,
+      "mrr_at_10": 0.9597701149425287,
+      "n": 29
+    },
+    "explicit-ref": {
+      "recall_at_k": 1.0,
+      "mrr_at_10": 1.0,
+      "n": 11
+    },
+    "cp": {
+      "recall_at_k": 1.0,
+      "mrr_at_10": 1.0,
+      "n": 6
+    },
+    "cpc": {
+      "recall_at_k": 1.0,
+      "mrr_at_10": 1.0,
+      "n": 6
+    },
+    "privacy": {
+      "recall_at_k": 1.0,
+      "mrr_at_10": 1.0,
+      "n": 5
+    },
+    "cad": {
+      "recall_at_k": 1.0,
+      "mrr_at_10": 0.8333333333333334,
+      "n": 4
+    },
+    "cds": {
+      "recall_at_k": 1.0,
+      "mrr_at_10": 1.0,
+      "n": 5
+    },
+    "consumo": {
+      "recall_at_k": 1.0,
+      "mrr_at_10": 1.0,
+      "n": 4
+    }
+  }
+}

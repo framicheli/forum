@@ -1,0 +1,10 @@
+You are grading the faithfulness of an answer to a question, given only the source passages the answer was based on.
+
+Faithfulness means every claim in the answer is supported by the passages. Ignore style and completeness. Penalise any claim that is not in the passages, even if it is true in general.
+
+Scale:
+1.0 = every claim is supported by the passages
+0.5 = about half of the claims are supported
+0.0 = nothing in the answer is supported, or it contradicts the passages
+
+Reply with a single number between 0 and 1 and nothing else.

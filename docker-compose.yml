@@ -1,0 +1,224 @@
+name: forum
+
+x-app: &app
+  build: .
+  image: forum:local
+  env_file:
+    - path: .env
+      required: false
+  environment: &appenv
+    DATABASE_URL: postgres://rag:rag@db:5432/rag
+    REDIS_URL: redis://redis:6379/0
+    CACHE_URL: redis://redis:6379/1
+    OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+    RERANK_URL: ${RERANK_URL:-http://reranker:80}
+    MEDIA_ROOT: /app/var/media
+    CORPUS_DIR: /app/var/corpus
+    DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,web}
+    DOMAIN: ${DOMAIN:-localhost}
+  volumes:
+    - media:/app/var/media
+    - corpus:/app/var/corpus
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: rag
+      POSTGRES_DB: rag
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rag -d rag"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  migrate:
+    <<: *app
+    command: python manage.py migrate --noinput
+    restart: "no"
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    <<: *app
+    environment:
+      <<: *appenv
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prom
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/readyz')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      ollama-pull: { condition: service_completed_successfully, required: false }
+
+  caddy:
+    image: caddy:2@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./ops/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      web: { condition: service_started }
+
+  backup:
+    image: postgres:17@sha256:223efeb196329b55b3b9a13db144956411dbc18e727e59f681c3e0aede6475cf
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    command: ["sh", "/backup.sh", "loop"]
+    environment:
+      PGPASSWORD: rag
+    volumes:
+      - ./ops/backup.sh:/backup.sh:ro
+      - backups:/backups
+      - media:/media:ro
+    depends_on:
+      db: { condition: service_healthy }
+
+  restore:
+    image: postgres:17@sha256:223efeb196329b55b3b9a13db144956411dbc18e727e59f681c3e0aede6475cf
+    profiles: [restore]
+    env_file:
+      - path: .env
+        required: false
+    entrypoint: ["/restore.sh"]
+    environment:
+      PGPASSWORD: rag
+    volumes:
+      - ./ops/restore.sh:/restore.sh:ro
+      - backups:/backups:ro
+      - media:/media
+    depends_on:
+      db: { condition: service_healthy }
+
+  backup-upload:
+    image: rclone/rclone:1.71.2@sha256:3103526c506266a9ecdf064efe99bf3677d92ef6407af124d8c56b4f49cbaa51
+    profiles: [offsite]
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    command: ["sh", "/upload_backups.sh", "loop"]
+    volumes:
+      - ./ops/upload_backups.sh:/upload_backups.sh:ro
+      - backups:/backups:ro
+    depends_on:
+      backup: { condition: service_started }
+
+  # Load tests only
+  chaos-proxy:
+    image: forum:local
+    build: .
+    profiles: [chaos]
+    command: ["python", "ops/chaos_proxy.py"]
+    environment:
+      CHAOS_UPSTREAMS: ${CHAOS_UPSTREAMS:-anthropic=https://api.anthropic.com,openai=https://api.openai.com,ollama=http://ollama:11434}
+    ports:
+      - "127.0.0.1:8099:8080"
+
+  worker:
+    <<: *app
+    command: celery -A config worker --loglevel=info --concurrency=2
+    restart: unless-stopped
+    stop_grace_period: 2m
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping -d celery@$$HOSTNAME"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      ollama-pull: { condition: service_completed_successfully, required: false }
+
+  beat:
+    <<: *app
+    command: celery -A config beat --loglevel=info --schedule /tmp/celerybeat-schedule
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      ollama-pull: { condition: service_completed_successfully, required: false }
+
+  seed:
+    <<: *app
+    command: python manage.py seed_normattiva
+    restart: "no"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  # --- Local models ---------------
+  ollama:
+    image: ollama/ollama@sha256:ccc42bcd3d5fcf7ab0d532b300382154e1a4da56fc666bdb313b78ebdd912754
+    profiles: [ollama]
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  ollama-pull:
+    image: ollama/ollama@sha256:ccc42bcd3d5fcf7ab0d532b300382154e1a4da56fc666bdb313b78ebdd912754
+    profiles: [ollama]
+    environment:
+      OLLAMA_HOST: ollama:11434
+      OLLAMA_MODELS_TO_PULL: ${OLLAMA_MODELS_TO_PULL:-bge-m3 llama3.2:3b}
+    entrypoint: ["sh", "-c", "for m in $$OLLAMA_MODELS_TO_PULL; do ollama pull $$m || exit 1; done"]
+    restart: "no"
+    depends_on:
+      ollama: { condition: service_healthy }
+
+  # --- Cross-encoder reranker ------
+  reranker:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.8@sha256:c466c97680cc9c2968108c4b1b44ca7729a091a44b61c840d9487f07d42e9099
+    platform: linux/amd64
+    profiles: [rerank]
+    restart: unless-stopped
+    command: ["--model-id", "BAAI/bge-reranker-v2-m3", "--max-client-batch-size", "128"]
+    volumes:
+      - reranker:/data
+
+volumes:
+  pgdata:
+  media:
+  corpus:
+  redisdata:
+  ollama:
+  caddy_data:
+  backups:
+  reranker:

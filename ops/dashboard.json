@@ -1,0 +1,115 @@
+{
+  "title": "RAG service operations",
+  "uid": "forum-operations",
+  "schemaVersion": 40,
+  "version": 1,
+  "editable": true,
+  "time": {"from": "now-6h", "to": "now"},
+  "refresh": "30s",
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "type": "datasource",
+        "query": "prometheus",
+        "label": "Prometheus"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Query latency p50 / p95 / p99",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "targets": [
+        {"refId": "p50", "expr": "histogram_quantile(0.50, sum by (le) (rate(rag_query_seconds_bucket{step=\"total\"}[5m])))"},
+        {"refId": "p95", "expr": "histogram_quantile(0.95, sum by (le) (rate(rag_query_seconds_bucket{step=\"total\"}[5m])))"},
+        {"refId": "p99", "expr": "histogram_quantile(0.99, sum by (le) (rate(rag_query_seconds_bucket{step=\"total\"}[5m])))"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []}
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Queries and structured errors",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "targets": [
+        {"refId": "queries", "legendFormat": "queries/s", "expr": "sum(rate(rag_query_total[5m]))"},
+        {"refId": "errors", "legendFormat": "{{code}}/s", "expr": "sum by (code) (rate(rag_query_errors_total[5m]))"}
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Provider errors, overload and fallback",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "targets": [
+        {"refId": "errors", "legendFormat": "error {{provider}} {{kind}}", "expr": "sum by (provider, kind) (rate(rag_provider_errors_total[5m]))"},
+        {"refId": "overload", "legendFormat": "overload {{provider}}", "expr": "sum by (provider) (rate(rag_provider_overloads_total[5m]))"},
+        {"refId": "fallback", "legendFormat": "{{from}} -> {{to}}", "expr": "sum by (from, to) (rate(rag_provider_fallbacks_total[5m]))"}
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Grounding policy outcomes",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "targets": [
+        {"refId": "outcomes", "legendFormat": "{{policy}} {{outcome}}", "expr": "sum by (policy, outcome) (rate(rag_grounding_policy_total[5m]))"}
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Documents by status",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "targets": [
+        {"refId": "documents", "legendFormat": "{{status}}", "expr": "rag_documents"}
+      ]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Oldest queued document",
+      "gridPos": {"h": 8, "w": 6, "x": 12, "y": 16},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "targets": [{"refId": "queued", "expr": "rag_oldest_queued_seconds"}],
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []}
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Backup age",
+      "gridPos": {"h": 8, "w": 6, "x": 18, "y": 16},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "targets": [{"refId": "backup", "expr": "time() - rag_backup_last_success_timestamp_seconds"}],
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []}
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Estimated model cost rate",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 24},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "targets": [
+        {"refId": "cost", "legendFormat": "{{model}} USD/s", "expr": "sum by (model) (rate(rag_cost_usd_total[1h]))"}
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Token throughput by model",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 24},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "targets": [
+        {"refId": "tokens", "legendFormat": "{{model}} {{direction}}", "expr": "sum by (model, direction) (rate(rag_tokens_total[5m]))"}
+      ]
+    }
+  ]
+}
